@@ -7,7 +7,7 @@ With RecompLauncher: install, give it Disc 1 and Disc 2 on the setup screen, wai
 By hand:  Prepare.cmd -Disc1:D:\path\disc1.iso -Disc2:D:\path\disc2.iso     then     Play.cmd
 
 Needs: Windows 10/11 x64, a CPU with AVX2, about 50 GB free and an internet connection. First setup takes one to
-two hours. The build tools (Git, Visual Studio 2022 Build Tools with C++, LLVM/clang 20 or newer) are installed for
+two hours. The build tools (Git, CMake, Ninja, Visual Studio 2022 Build Tools with C++, LLVM/clang 20 or newer) are installed for
 you when they are missing: tick "Build tools" on the setup screen, or add -AcceptVsLicense by hand, and approve the
 one Windows administrator prompt. Ticking it accepts Microsoft's Visual Studio licence terms.
 

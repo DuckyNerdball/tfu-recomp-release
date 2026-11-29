@@ -161,6 +161,33 @@ if (-not $vs -or -not $clang) {
         Fail ("Still missing after the install: " + ($still -join '; ') + ". Install it yourself (a restart may be needed), then press Set Up again.") 3
     }
 }
+# -- CMake and Ninja --
+# Visual Studio only brings them with its "C++ CMake tools for Windows" component, which many Build Tools installs do
+# not have (the dev PC had both from separate installs, which hid this). Portable copies, no administrator rights.
+function Add-PortableTool([string]$name, [string]$repo, [string]$assetPattern, [string]$vsRel) {
+    if (Get-Command $name -ErrorAction SilentlyContinue) { return }
+    if ($vs -and (Test-Path -LiteralPath ([IO.Path]::Combine($vs, $vsRel)))) { return }      # the Visual Studio environment will provide it
+    $dir = Join-Path $InstallDir "tools\$name"
+    $exe = Get-ChildItem $dir -Recurse -Filter "$name.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $exe) {
+        Progress 0.04 "Downloading $name (portable)"
+        try {
+            $asset = (Get-Release $repo '/latest').assets | Where-Object { $_.name -match $assetPattern } | Select-Object -First 1
+            if (-not $asset) { throw "no Windows zip in the latest $name release" }
+            $zip = Join-Path $Tmp $asset.name
+            Get-File $asset.browser_download_url $zip
+            New-Item -ItemType Directory -Force $dir | Out-Null
+            Expand-Archive -LiteralPath $zip -DestinationPath $dir -Force
+            Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
+        } catch { Note "${name} download failed: $($_.Exception.Message)" }
+        $exe = Get-ChildItem $dir -Recurse -Filter "$name.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+    }
+    if (-not $exe) { Fail "${name} is missing and could not be downloaded. Check your connection, or install ${name} and press Set Up again." 3 }
+    $env:Path = $exe.DirectoryName + ';' + $env:Path
+    Note "${name}: $($exe.FullName)"
+}
+Add-PortableTool 'cmake' 'Kitware/CMake' '^cmake-[\d.]+-windows-x86_64\.zip$' 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe'
+Add-PortableTool 'ninja' 'ninja-build/ninja' '^ninja-win\.zip$' 'Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe'
 Note "Build tools: git=$((Get-Command git).Source) vs=$vs clang=$clang"
 
 # ---- 2. source ----
