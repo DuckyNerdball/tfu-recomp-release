@@ -16,5 +16,10 @@ $cands = @((Join-Path $vs "VC\Tools\Llvm\x64\bin\clang.exe"), (Join-Path $env:Pr
 $clang = $cands | Where-Object { (Test-Path $_) -and (Get-ClangMajor $_) -ge 20 } | Select-Object -First 1
 if (-not $clang) { throw "clang 20+ not found (VS or C:\Program Files\LLVM). Run Install.ps1 first." }
 $env:Path = (Split-Path $clang) + ";" + $env:Path
+foreach ($tool in "cmake", "ninja") {
+    if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
+        throw "$tool was not found. Visual Studio 2022 at $vs is missing the component 'C++ CMake tools for Windows': open Visual Studio Installer, Modify, Individual components, add it, then run setup again."
+    }
+}
 $env:BS_CLANG_OK = "1"
 Write-Host "VS dev environment ready (clang $(Get-ClangMajor $clang))." -ForegroundColor DarkGray

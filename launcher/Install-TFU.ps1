@@ -33,6 +33,8 @@ function Fail([string]$m, [int]$code) {
     Add-Content -LiteralPath $Log -Value "$(Get-Date -Format s) ERROR ($code): $m"
     exit $code
 }
+# Output of the build scripts: to the launcher, and into install.log so a player's report shows why a build failed.
+function Relay([string]$m) { [Console]::Out.WriteLine($m); if ($m -notmatch '^progress ') { Add-Content -LiteralPath $Log -Value $m } }
 function Note([string]$m) { [Console]::Out.WriteLine($m); Add-Content -LiteralPath $Log -Value "$(Get-Date -Format s) $m" }
 
 New-Item -ItemType Directory -Force $InstallDir | Out-Null
@@ -56,6 +58,7 @@ function Get-Release([string]$repo, [string]$query) {
 }
 
 # -- Git --
+$env:GIT_CONFIG_COUNT = '1'; $env:GIT_CONFIG_KEY_0 = 'core.longpaths'; $env:GIT_CONFIG_VALUE_0 = 'true'   # deep SDK folders under a long install path
 $gitDir = Join-Path $InstallDir 'tools\git'
 if (-not (Get-Command git -ErrorAction SilentlyContinue) -and (Test-Path (Join-Path $gitDir 'cmd\git.exe'))) { $env:Path = (Join-Path $gitDir 'cmd') + ';' + $env:Path }
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
@@ -208,8 +211,8 @@ $cands = @($Sdk, $env:TFU_REXGLUE_SDK,
 $sdkOk = $cands | Where-Object { Test-Path (Join-Path $_ 'out\install\win-amd64\lib\cmake\rexglue') } | Select-Object -First 1
 if (-not $sdkOk) {
     Progress 0.05 'Building the graphics SDK (30 to 60 minutes, once)'
-    & powershell -NoProfile -ExecutionPolicy RemoteSigned -File (Join-Path $Src 'tools\Get-Sdk.ps1')
-    if ($LASTEXITCODE -ne 0) { Fail 'The SDK could not be built. See the lines above.' 4 }
+    & powershell -NoProfile -ExecutionPolicy RemoteSigned -File (Join-Path $Src 'tools\Get-Sdk.ps1') 2>&1 | ForEach-Object { Relay "$_" }
+    if ($LASTEXITCODE -ne 0) { Fail 'The SDK could not be built. The reason is in the lines above and in install.log.' 4 }
     $sdkOk = Join-Path $Src '.deps\rexglue-sdk'
 }
 Note "SDK: $sdkOk"
@@ -220,7 +223,7 @@ $a = @('-NoProfile', '-ExecutionPolicy', 'RemoteSigned', '-File', (Join-Path $Sr
        '-Root', $InstallDir, '-Repo', $Src, '-Sdk', $sdkOk, '-NoLaunch')
 if ($Disc1) { $a += @('-Iso1', $Disc1) }
 if ($Disc2) { $a += @('-Iso2', $Disc2) }
-& powershell @a
+& powershell @a 2>&1 | ForEach-Object { Relay "$_" }
 if (-not (Test-Path $Exe) -or -not (Test-Path $Game) -or -not (Test-Path $Run)) {
     Fail "The build did not finish. Logs: $(Join-Path $Src 'logs') (setup_*.log, codegen_*.log, build_*.log)" 4
 }

@@ -244,9 +244,8 @@ if (-not (Test-Path $storyx)) {
 }
 
 # ---------- VS dev shell ----------
-$vsenv = @('E:\Projects\BioshockInfinite\bioshockinf-recomp\tools\vsenv.ps1',
-           (Join-Path (Split-Path (Split-Path $Sdk)) 'tools\vsenv.ps1'),
-           (Join-Path $Tools 'vsenv.ps1')) | Where-Object { Test-Path $_ } | Select-Object -First 1   # last = this repo's own copy
+$vsenv = @((Join-Path $Tools 'vsenv.ps1'),
+           (Join-Path (Split-Path (Split-Path $Sdk)) 'tools\vsenv.ps1')) | Where-Object { Test-Path $_ } | Select-Object -First 1   # first = this repo's own copy
 if (-not $vsenv) { Fail 'vsenv.ps1 not found (tools\vsenv.ps1 is missing from the repo).' }
 if ($vsenv -ne (Join-Path $Tools 'vsenv.ps1')) { Copy-Item $vsenv (Join-Path $Tools 'vsenv.ps1') -Force }
 . (Join-Path $Tools 'vsenv.ps1')
