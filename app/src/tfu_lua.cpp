@@ -108,7 +108,7 @@ std::string Capsule(uint8_t* base, uint32_t h, double scale) {
 //   timescale      SetTimeScale(x) when the player handle changes (level load / respawn) - not every tick, so the
 //                  game's own slow-mo moments are not fought
 //   body_scale     capsule radius scale, re-applied when the player handle changes
-struct Settings { bool god = false, inf_force = false; double timescale = 1.0, body = 1.0, spawn_range = 1.0; int spawn_mult = 1; };
+struct Settings { bool god = false, inf_force = false, vdash = false; double timescale = 1.0, body = 1.0, spawn_range = 1.0; int spawn_mult = 1; };
 std::mutex g_set_mu;
 Settings g_set;
 std::atomic<bool> g_set_loaded{false};
@@ -128,6 +128,7 @@ void LoadSettings() {
     std::string k = trim(line.substr(0, eq)), v = trim(line.substr(eq + 1));
     if (k == "god") s.god = v == "true";
     else if (k == "infinite_force") s.inf_force = v == "true";
+    else if (k == "vader_dash") s.vdash = v == "true";
     else if (k == "timescale") s.timescale = std::atof(v.c_str());
     else if (k == "body_scale") s.body = std::atof(v.c_str());
     else if (k == "spawn_multiplier") s.spawn_mult = std::clamp(std::atoi(v.c_str()), 1, 99);   // 99 = endless
@@ -145,6 +146,7 @@ void SaveSettings(const Settings& s) {
   f << "# tfu cheats - written by the dev menu, re-applied on every level load / respawn\n"
     << "god = " << (s.god ? "true" : "false") << "\n"
     << "infinite_force = " << (s.inf_force ? "true" : "false") << "\n"
+    << "vader_dash = " << (s.vdash ? "true" : "false") << "\n"
     << "timescale = " << s.timescale << "\n"
     << "body_scale = " << s.body << "\n"
     << "spawn_multiplier = " << s.spawn_mult << "\n"
@@ -176,6 +178,7 @@ bool Hex(const std::string& t, uint32_t& out) {
 bool Readable(uint8_t* base, uint32_t a, uint32_t n);   // below: VirtualQuery-checked guest range
 }  // namespace
 void TfuLuaQueue(const std::string& code);
+bool TfuMenuOpen();   // tfu_menu.cpp
 namespace {
 std::string NativeDebug(PPCContext& ctx, uint8_t* base, const std::string& cmd) {
   auto words = [&](uint32_t a, int n) {
@@ -984,6 +987,9 @@ std::string TfuCheat(const std::string& cmd) {
   } else if (cmd == "force") {
     s.inf_force = !s.inf_force;
     msg = std::string("Infinite Force ") + (s.inf_force ? "ON" : "OFF");
+  } else if (cmd == "vdash") {
+    s.vdash = !s.vdash;
+    msg = std::string("Glide-dash on LB ") + (s.vdash ? "ON (characters without their own dash, i.e. Darth Vader)" : "OFF");
   } else if (cmd.rfind("ts ", 0) == 0) {
     s.timescale = std::atof(cmd.c_str() + 3); if (s.timescale <= 0) s.timescale = 1.0;
     post = fmt::format("F\"SetTimeScale\"({})", s.timescale);   // now; the tick re-applies after loads
@@ -1012,8 +1018,21 @@ std::string TfuCheatSummary() {
   if (!g_set_loaded) LoadSettings();
   Settings s = GetSettings();
   return fmt::format("Saved cheats: god {}  |  infinite Force {}  |  speed {}x  |  body {:.0f}%  |  spawns x{}  |  range x{}",
-                     s.god ? "ON" : "off", s.inf_force ? "ON" : "off", s.timescale, s.body * 100, s.spawn_mult, s.spawn_range);
+                     s.god ? "ON" : "off", s.inf_force ? "ON" : "off", s.timescale, s.body * 100, s.spawn_mult, s.spawn_range) +
+         (s.vdash ? "  |  glide-dash ON" : "");
 }
+
+// ---- Glide-dash for characters without a dash of their own (2026-11-29) ------------------------------------------
+// Probed live as Darth Vader in TieFactory_Act1: his template has 42 chores and no Lightsaber_Dash (Starkiller: 43,
+// with it); the game's Lua Dash() (= input action 24 on the player, sub_825C3038) moved Starkiller 8 m and Vader 0 m.
+// ApplyImpulse does not move the player. What works: SetPosition in small steps, each one first checked with
+// CanMoveToOffset (true at 2 and 6 m, false at 15 m facing a wall). LB starts 8 steps of 0.8 m at ~60 Hz in the stick
+// direction (camera-relative, same basis as puppet mode) or straight ahead. It is a slide: there is no dash animation.
+// A character that has Lightsaber_Dash is left alone (the game's own dash handles LB).
+std::string DashStartSrc(float lx, float ly) {
+  return std::string(R"lua(local p=F"GetPlayer"() if p==nil then return "nop" end local function v3(v) local a,b,c=tostring(v):match("%[([%-%d%.e]+),([%-%d%.e]+),([%-%d%.e]+)") return tonumber(a),tonumber(b),tonumber(c) end local D=rawget(_G,"__tfu_dash") if not D or D.p~=tostring(p) then local has=false local ok,t=pcall(F"GetAllChoreNames",p) if ok and type(t)=="table" then for _,v in pairs(t) do if tostring(v)=="Lightsaber_Dash" then has=true end end end D={p=tostring(p),own=has} rawset(_G,"__tfu_dash",D) end if D.own then return "own" end local fx,_,fz=v3(F"GetForward"(p)) if not fx then return "nofwd" end local lx,ly=)lua") + fmt::format("{:.3f},{:.3f}", lx, ly) + R"lua( if lx*lx+ly*ly>0.06 then local px,_,pz=v3(F"GetPosition"(p)) local ex,_,ez=v3(F"GetEye"()) if px and ex then local cx,cz=px-ex,pz-ez local n=math.sqrt(cx*cx+cz*cz) if n>0.01 then cx,cz=cx/n,cz/n local rx,rz=-cz,cx local dx,dz=cx*ly+rx*lx,cz*ly+rz*lx local l=math.sqrt(dx*dx+dz*dz) if l>0 then fx,fz=dx/l,dz/l end end end end D.dx,D.dz=fx,fz return "go "..string.format("%.2f,%.2f",fx,fz))lua";
+}
+const char* kDashStepSrc = R"lua(local p=F"GetPlayer"() local D=rawget(_G,"__tfu_dash") if p==nil or not D or not D.dx then return "nop" end local function v3(v) local a,b,c=tostring(v):match("%[([%-%d%.e]+),([%-%d%.e]+),([%-%d%.e]+)") return tonumber(a),tonumber(b),tonumber(c) end local s=0.8 local ok,can=pcall(F"CanMoveToOffset",p,F"Vector"(D.dx*s,0,D.dz*s,0)) if not ok or not can then return "blocked" end local x,y,z=v3(F"GetPosition"(p)) if not x then return "nopos" end F"SetPosition"(p,F"Vector"(x+D.dx*s,y,z+D.dz*s,1)) return string.format("ok %.2f,%.2f,%.2f",x,y,z))lua";
 
 extern "C" REX_FUNC(sub_824DC5E8) {
   static thread_local bool inside = false;
@@ -1119,6 +1138,35 @@ extern "C" REX_FUNC(sub_824DC5E8) {
           }
           if (r == "dead" || r == "nopup") { REXLOG_INFO("tfu puppet: {} -> releasing", r); TfuLuaQueue("@puppet off"); g_puppet = false; }
           else if (r.rfind("ok", 0) != 0 && perr < 5) { ++perr; REXLOG_WARN("tfu puppet: drive -> {}", r.substr(0, 300)); }
+        }
+      }
+    }
+    // glide-dash driver (see DashStartSrc): LB edge -> 8 position steps, ~60 Hz, 0.6 s cooldown
+    if (li == 0 && !g_puppet && g_last_player && GetSettings().vdash && !TfuMenuOpen()) {
+      static auto last_step = std::chrono::steady_clock::now();
+      static auto cool_until = last_step;
+      static uint16_t prev_b = 0;
+      static int steps_left = 0;
+      auto now = std::chrono::steady_clock::now();
+      if (now - last_step >= std::chrono::milliseconds(16)) {
+        last_step = now;
+        Pad pad = ReadPadFull();
+        const uint16_t pressed = pad.buttons & ~prev_b;
+        prev_b = pad.buttons;
+        if (steps_left == 0 && (pressed & 0x0100) && now >= cool_until) {   // 0x0100 = left shoulder
+          inside = true;
+          std::string r = RunChunk(ctx, base, L, DashStartSrc(pad.lx, pad.ly));
+          inside = false;
+          if (r.rfind("go", 0) == 0) { steps_left = 8; cool_until = now + std::chrono::milliseconds(600); }
+          else {
+            static int derr = 0;
+            if (r != "own" && derr < 5) { ++derr; REXLOG_WARN("tfu dash: start -> {}", r.substr(0, 200)); }
+          }
+        } else if (steps_left > 0) {
+          inside = true;
+          std::string r = RunChunk(ctx, base, L, kDashStepSrc);
+          inside = false;
+          if (r.rfind("ok", 0) == 0) --steps_left; else steps_left = 0;   // blocked by a wall, or the player is gone
         }
       }
     }

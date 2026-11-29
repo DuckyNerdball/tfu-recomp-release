@@ -36,6 +36,7 @@ std::string TfuLuaLast();
 bool TfuLuaReady();
 std::string TfuCheat(const std::string& cmd);   // persistent cheats (run\tfu_settings.toml)
 std::string TfuCheatSummary();
+bool TfuMenuOpen();       // below: the glide-dash driver in tfu_lua.cpp must not fire while the menu has the pad
 bool TfuPuppetActive();   // tfu_lua.cpp: puppet mode drives an AI with the pad - the game must not see it
 
 namespace {
@@ -355,6 +356,7 @@ std::vector<Item> BuildCharacters() {
   v.push_back({"Moveset and powers (swaps the whole character, in place)", ""});
   v.push_back({"Starkiller: his moves and Force powers", "@as player"});
   v.push_back({"Darth Vader: his moves and Force powers", "@as playerdarthvader"});
+  v.push_back({"Glide-dash on LB on/off (saved): gives Vader a dash - a fast slide, there is no animation for it", "@cheat vdash"});
   auto all = ListCostumes();
   for (int g = 0; g < 5; ++g) {
     std::vector<std::string> names;
@@ -530,6 +532,9 @@ class Menu final : public rex::ui::ImGuiDialog {
       // (2026-11-18: swap back to Vader landed at the level start); the sub_8227F510 hook queues the move back.
       TfuLuaQueue("local p=F\"GetPlayer\"() if p~=nil then rawset(_G,'__tfu_swap_pos',F\"GetPosition\"(p)) end");
       TfuLuaQueue("@swapnow " + t);
+      // Vader's Force powers use the save's power ranks (the prologue profile has them maxed; a level reached through
+      // the level loader starts at Starkiller's ranks, where Grip is 0): give him the full set, as in the prologue.
+      if (t == "playerdarthvader") TfuLuaQueue("F\"SetForceRanks\"(0, 3)");
       Msg("Playing as " + CharName(t) + ": swaps in place now if you are in a level (a second's hitch, no voice lines"
           " for characters the level did not load), and for every level load this session.");
       cur_ = t;
@@ -559,6 +564,7 @@ class Menu final : public rex::ui::ImGuiDialog {
 rex::ui::ImGuiDrawer* g_drawer = nullptr;
 }  // namespace
 
+bool TfuMenuOpen() { return g_open.load(); }
 void TfuCreateMenu(rex::ui::ImGuiDrawer* drawer) {
   g_drawer = drawer;
   new Menu(drawer);   // registers itself with the drawer, lives for the session
