@@ -185,6 +185,67 @@ const std::vector<Item> kUnlock = {
   {"   JOCASTA all talents   KATARN maxed powers   OSSUS databank   SITHSPAWN Sith Master", ""},
   {"   Lightsaber = super saber   Mastermind = Emperor   KORRIBAN = Sith Stalker", ""},
 };
+// Level loader (2026-11-29, EXPERIMENTAL): the game's own Lua LoadWorld(name) (0x8279D2F0 -> sub_8280EB08/8280EC60).
+// Names are the world packs in game_all\LevelPacks (and the DLC levels of ExternalPacks\List.txt). Never run before
+// this build: which names LoadWorld accepts, what happens to the save and which character loads are all unknown.
+#define LW(label, world) {label, L("LoadWorld") "(\"" world "\")"}
+const std::vector<Item> kLevels = {
+  {"EXPERIMENTAL level loader: jumps to the level NOW. Untested - may crash or change your save; try a spare profile first", ""},
+  {"Reload the current level", L("ReLoadWorld") "()"},
+  {"Story", ""},
+  LW("Kashyyyk - prologue (Vader)", "Kashyyyk_Prologue"),
+  LW("TIE Fighter factory", "TieFactory_Act1"),
+  LW("TIE Fighter factory - Kota duel", "tiefactory_kota_act1"),
+  LW("Raxus Prime - part 1", "raxusprime_act1_a"),
+  LW("Raxus Prime - part 2", "raxusprime_act1_b"),
+  LW("Raxus Prime - junk Jedi temple (Kazdan Paratus)", "rax_junkjeditemple_act1"),
+  LW("Felucia", "Felucia_Act1"),
+  LW("Felucia - Shaak Ti", "fel_shaakti"),
+  LW("Empirical", "EmpiricalLab_Act2"),
+  LW("Cloud City", "CloudCity_Act2"),
+  LW("Kashyyyk - act 2", "Kashyyyk_Act2"),
+  LW("Felucia act 2 - part 1", "felucia_act2_a"),
+  LW("Felucia act 2 - part 2", "felucia_act2_b"),
+  LW("Felucia act 2 - part 3", "felucia_act2_c"),
+  LW("Felucia act 2 - Maris Brood", "fel_marisbroodboss"),
+  LW("Raxus Prime - act 2", "RaxusPrime_Act2"),
+  LW("Raxus Prime - PROXY duel", "rax2_proxybattle"),
+  LW("Raxus Prime - Star Destroyer", "rax2_stardestroyerbattle"),
+  LW("Death Star - part 1", "deathstara"),
+  LW("Death Star - part 2", "deathstarb"),
+  LW("Death Star - throne room", "dea_throne"),
+  {"DLC levels (need the default -Campaign all, or dlc)", ""},
+  LW("Jedi Temple - part 1", "TEM_JediTemple_A"),
+  LW("Jedi Temple - part 2", "TEM_JediTemple_B"),
+  LW("Tatooine - part 1", "TAT_Tatooine_A"),
+  LW("Tatooine - part 2", "TAT_Tatooine_B"),
+  LW("Hoth - part 1", "HOT_Hoth_A"),
+  LW("Hoth - part 2", "HOT_Hoth_B"),
+  {"Training rooms", ""},
+  LW("Stormtroopers", "trainingroom_stormtroopers"),
+  LW("Imperials 1", "trainingroom_imperials1"),
+  LW("Imperials 2", "trainingroom_imperials2"),
+  LW("Imperials 3", "trainingroom_imperials3"),
+  LW("Imperials 4", "trainingroom_imperials4"),
+  LW("Felucians", "trainingroom_felucians"),
+  LW("Raxus droids", "trainingroom_raxusdroids"),
+  LW("Rebels", "trainingroom_protorebels"),
+  LW("Drexl riders", "trainingroom_drexlunits"),
+  LW("Rancor", "trainingroom_rancor"),
+  LW("Junk titan", "trainingroom_junktitan"),
+  LW("Push tutorial", "trainingroom_pushtutorial"),
+  LW("Push challenge", "trainingroom_pushchallenge"),
+  LW("Grip tutorial", "trainingroom_griptutorial"),
+  LW("Grip challenge", "trainingroom_gripchallenge"),
+  LW("Lightning tutorial", "trainingroom_lightningtutorial"),
+  LW("Lightning challenge", "trainingroom_lightningchallenge"),
+  LW("Repulse tutorial", "trainingroom_repulsetutorial"),
+  LW("Repulse challenge", "trainingroom_repulsechallenge"),
+  LW("Flourish tutorial", "trainingroom_flourishtutorial"),
+  LW("Flourish challenge", "trainingroom_flourishchallenge"),
+};
+#undef LW
+
 const std::vector<Item> kWorld = {
   {"Enemies", ""},
   {"Kill all enemies", L("KillAll") "()"},
@@ -289,6 +350,11 @@ std::vector<Item> BuildCharacters() {
   // ReLoadWorld removed: crashed 2026-11-17 01:28:38 (null read in 0x82552B48 during the reload, with redirects on).
   v.push_back({"Play as: swaps you IN PLACE now, and every story level loads this character (session only)", ""});
   v.push_back({"Restore original characters", "@restoreall"});
+  // The only two player movesets on the discs are Starkiller's and Darth Vader's, and each belongs to its character
+  // template (STATUS 2026-11-18): switching moveset means switching the whole character, done by the same live swap.
+  v.push_back({"Moveset and powers (swaps the whole character, in place)", ""});
+  v.push_back({"Starkiller: his moves and Force powers", "@as player"});
+  v.push_back({"Darth Vader: his moves and Force powers", "@as playerdarthvader"});
   auto all = ListCostumes();
   for (int g = 0; g < 5; ++g) {
     std::vector<std::string> names;
@@ -299,7 +365,8 @@ std::vector<Item> BuildCharacters() {
     }
     if (names.empty()) continue;
     std::string hdr = kGroups[g];
-    if (g == 0 || g == 1) hdr += "   (look only - they use Starkiller's moves)";
+    if (g == 0) hdr += "   (look only, Starkiller's moves - except Darth Vader, who has his own)";
+    if (g == 1) hdr += "   (look only - they use Starkiller's moves)";
     v.push_back({hdr, ""});
     std::stable_sort(names.begin(), names.end(), [](auto& a, auto& b) {
       int ia = 999, ib = 999, i = 0;
@@ -429,7 +496,7 @@ class Menu final : public rex::ui::ImGuiDialog {
   void Build() {
     if (!tabs_.empty()) return;
     tabs_ = {{"Player", kPlayer}, {"Powers", kPowers}, {"Characters", BuildCharacters()},
-             {"Unlock", kUnlock}, {"World", kWorld}, {"Console", kConsole}};
+             {"Unlock", kUnlock}, {"World", kWorld}, {"Levels", kLevels}, {"Console", kConsole}};
     sel_.assign(tabs_.size(), 0);
   }
   void Do(const Item& it) {
