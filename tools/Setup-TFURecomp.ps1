@@ -76,11 +76,14 @@ if (-not $xiso) {
 }
 if (-not $xiso) {
     Write-Host 'extract-xiso not found, downloading latest release from XboxDev/extract-xiso'
+    try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
+    $ProgressPreference = 'SilentlyContinue'   # the progress bar makes Windows PowerShell downloads many times slower
     $rel   = Invoke-RestMethod 'https://api.github.com/repos/XboxDev/extract-xiso/releases/latest' -Headers @{ 'User-Agent' = 'tfu-setup' }
-    $asset = $rel.assets | Where-Object { $_.name -match 'win' -and $_.name -match '\.zip$' } | Select-Object -First 1
+    # assets are named extract-xiso-Win64_Release.zip and extract-xiso-Win32_Release.zip: take the 64-bit one first
+    $asset = $rel.assets | Where-Object { $_.name -match 'win' -and $_.name -match '\.zip$' } | Sort-Object { $_.name -notmatch '64' } | Select-Object -First 1
     if (-not $asset) { Fail 'No Windows zip in the extract-xiso release. Put extract-xiso.exe in PATH and rerun.' }
     $zip = Join-Path $Tools $asset.name
-    Invoke-WebRequest $asset.browser_download_url -OutFile $zip
+    Invoke-WebRequest $asset.browser_download_url -OutFile $zip -UseBasicParsing
     Expand-Archive $zip (Join-Path $Tools 'extract-xiso') -Force
     $xiso = Get-ChildItem (Join-Path $Tools 'extract-xiso') -Recurse -Filter 'extract-xiso.exe' | Select-Object -First 1 -ExpandProperty FullName
 }
